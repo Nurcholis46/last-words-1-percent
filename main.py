@@ -45,6 +45,27 @@ def main() -> None:
     # so the visible file is never briefly unreadable.
     os.chmod(tmp_path, 0o644)
     os.replace(tmp_path, path)
+    # Fsync the directory as well: the rename itself is a directory
+    # entry, and without this a crash right after the replace could
+    # still lose entry.txt even though its bytes were fsynced. The
+    # flag is best-effort because some filesystems refuse a
+    # directory fsync, and durability must never fail the entry.
+    try:
+        dir_fd = os.open(out_dir, os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
+    # Read the visible file back and compare it byte for byte with
+    # the intended entry. The scorer reads exactly this path, so
+    # verifying the path (not the temp file) catches a truncated
+    # or misdirected write here, while the run can still fail
+    # loudly, instead of silently scoring whatever landed there.
+    with open(path, encoding="utf-8") as f:
+        written = f.read()
+    assert written == ENTRY, "entry.txt does not hold the entry"
 
 
 if __name__ == "__main__":

@@ -24,6 +24,15 @@ characters, not only white space — and fails loudly instead of
 writing an entry the judge would refuse. No network, no
 randomness, deterministic: every run writes the same bytes.
 
+The write is atomic: the line lands in a sibling temp file,
+is fsynced, chmodded 0644 so the grader can read it as
+another user, and only then renamed over `entry.txt`, so the
+scorer never sees a half-written entry. After the rename the
+program fsyncs the directory (best effort) and reads the
+visible file back, asserting it holds the entry byte for
+byte — a truncated or misdirected write fails the run here
+instead of silently scoring whatever landed on disk.
+
 ```sh
 python3 main.py
 cat /output/entry.txt
